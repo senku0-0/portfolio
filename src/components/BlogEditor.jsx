@@ -11,6 +11,9 @@ import {
   readBlogsFile,
   writeBlogsFile,
   writeImageFile,
+  imagePathFromUrl,
+  deleteImagePath,
+  removeFolder,
 } from "../lib/fileSystem";
 import "../CSS/BlogEditor.css";
 
@@ -40,6 +43,22 @@ function emptyPost() {
     id: "", title: "", description: "", date: todayIso(), tocEnabled: true,
     sections: [{ id: "overview", title: "Overview", content: "<p><br></p>" }], tabs: [],
   };
+}
+
+// Every image path ("folder/file.png") referenced anywhere inside a post.
+function collectImagePaths(post) {
+  const paths = new Set();
+  const text = JSON.stringify(post || {});
+  for (const m of text.matchAll(/blog(?: |%20)photo\/[^"'\\<>\s?#)]+/gi)) {
+    const p = imagePathFromUrl(m[0]);
+    if (p) paths.add(p);
+  }
+  return paths;
+}
+
+function folderOfPost(post) {
+  for (const p of collectImagePaths(post)) if (p.includes("/")) return p.split("/")[0];
+  return null;
 }
 
 function clone(value) { return JSON.parse(JSON.stringify(value)); }
@@ -859,6 +878,9 @@ function EditorOverlay({ postId = null, onClose, onSaved }) {
   const [target, setTarget] = useState({ type: "meta" });
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState(null);
+  const folderRef = useRef(null);       // this post's photo folder (public/blog photo/<folder>)
+  const sessionUploads = useRef([]);    // images uploaded during this editing session
+  const closingRef = useRef(false);
 
   useEffect(() => {
     if (!supportsFileSystemAccess()) { setConnectState("unsupported"); return; }
@@ -899,6 +921,8 @@ function EditorOverlay({ postId = null, onClose, onSaved }) {
       const posts = await readBlogsFile(bFile);
       const found = postId ? posts.find((post) => post.id === postId) : null;
       setDraft(found ? clone(found) : emptyPost());
+      folderRef.current = found ? (folderOfPost(found) || slugify(found.id)) : null;
+      sessionUploads.current = [];
       setTarget({ type: "meta" });
       setConnectState("ready");
     } catch (err) {
@@ -969,7 +993,7 @@ function EditorOverlay({ postId = null, onClose, onSaved }) {
 
   useEffect(() => {
     const onKeyDown = (e) => {
-      if (e.key === "Escape" && !e.target?.classList?.contains("be-tree-input")) onClose?.();
+      if (e.key === "Escape" && !e.target?.classList?.contains("be-tree-input")) requestClose();
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") { e.preventDefault(); save(); }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -980,7 +1004,52 @@ function EditorOverlay({ postId = null, onClose, onSaved }) {
 
   async function uploadImage(file) {
     if (!imagesHandle) throw new Error("Not connected to photo folder.");
-    return await writeImageFile(imagesHandle, file);
+    if (!folderRef.current) {
+      const base = slugify(draft?.id || draft?.title, "");
+      if (!base) throw new Error("Add a post title first - photos are stored in a folder named after the post.");
+      folderRef.current = base;
+    }
+    const res = await writeImageFile(imagesHandle, file, folderRef.current);
+    sessionUploads.current.push(res.path);
+    return res;
+  }
+
+  /**
+   * Delete image files (paths inside the photo folder) unless another saved post still uses them,
+   * then remove their folders once nothing references them. `wipeFolders` are removed even if
+   * they still contain stray files (only used for a post's own folder when the post is deleted).
+   */
+  async function removeImages(paths, savedPosts, wipeFolders = []) {
+    if (!imagesHandle) return;
+    const inUse = new Set();
+    savedPosts.forEach((p) => collectImagePaths(p).forEach((x) => inUse.add(x)));
+
+    const folders = new Set(wipeFolders);
+    for (const path of paths) {
+      if (path.includes("/")) folders.add(path.split("/")[0]);
+      if (!inUse.has(path)) await deleteImagePath(imagesHandle, path);
+    }
+    for (const folder of folders) {
+      if ([...inUse].some((x) => x.startsWith(`${folder}/`))) continue;
+      await removeFolder(imagesHandle, folder, { recursive: wipeFolders.includes(folder) });
+    }
+  }
+
+  // Closing without saving: throw away photos that were uploaded but never made it into a saved post.
+  async function requestClose() {
+    if (closingRef.current) return;
+    closingRef.current = true;
+    try {
+      if (sessionUploads.current.length && blogsHandle && imagesHandle) {
+        const posts = await readBlogsFile(blogsHandle);
+        await removeImages(sessionUploads.current, posts);
+      }
+    } catch (err) {
+      console.warn("Could not clean up unsaved photos:", err);
+    }
+    sessionUploads.current = [];
+    closingRef.current = false;
+    onClose?.();
   }
 
   async function save() {
@@ -993,9 +1062,19 @@ function EditorOverlay({ postId = null, onClose, onSaved }) {
       const normalized = { ...draft, id, date: draft.date || todayIso(), tocEnabled: draft.tocEnabled !== false };
       
       const index = posts.findIndex((post) => post.id === id);
+      const previous = index >= 0 ? posts[index] : null;
       if (index >= 0) posts[index] = normalized; else posts.push(normalized);
 
       await writeBlogsFile(blogsHandle, posts);
+
+      // Photos that were in the previous version, or uploaded this session, but are no longer in the post.
+      try {
+        const stale = new Set([...(previous ? collectImagePaths(previous) : []), ...sessionUploads.current]);
+        collectImagePaths(normalized).forEach((x) => stale.delete(x));
+        await removeImages([...stale], posts);
+        sessionUploads.current = [];
+      } catch (err) { console.warn("Photo cleanup failed:", err); }
+
       setDraft(normalized);
       setToast({ type: "ok", text: index >= 0 ? `Updated "${normalized.title}"` : `Created "${normalized.title}"` });
       onSaved?.(normalized);
@@ -1006,11 +1085,20 @@ function EditorOverlay({ postId = null, onClose, onSaved }) {
 
   async function deletePost() {
     if (!draft || !blogsHandle || !draft.id) return;
-    if (!window.confirm(`Delete "${draft.title}" from blogs.json?`)) return;
+    if (!window.confirm(`Delete "${draft.title}" and all of its photos?`)) return;
     try {
       const posts = await readBlogsFile(blogsHandle);
+      const saved = posts.find((post) => post.id === draft.id);
       const next = posts.filter((post) => post.id !== draft.id);
       await writeBlogsFile(blogsHandle, next);
+
+      try {
+        const paths = new Set([...(saved ? collectImagePaths(saved) : []), ...collectImagePaths(draft), ...sessionUploads.current]);
+        const own = [slugify(draft.id), folderRef.current].filter(Boolean);
+        await removeImages([...paths], next, own);
+      } catch (err) { console.warn("Photo cleanup failed:", err); }
+
+      sessionUploads.current = [];
       onSaved?.(null); onClose?.();
     } catch (err) { setToast({ type: "error", text: err.message }); }
   }
@@ -1069,11 +1157,11 @@ function EditorOverlay({ postId = null, onClose, onSaved }) {
         <header className="be-header">
           <div>
             <h2>{postId ? "Edit post" : "New post"}</h2>
-            <p className="be-subtle">Writing to <code>blogs.json</code> · images to <code>blog photo/</code></p>
+            <p className="be-subtle">Writing to <code>blogs.json</code> · images to <code>blog photo/{folderRef.current || "<post>"}/</code></p>
           </div>
           <div className="be-header-actions">
             <button type="button" className="be-link" onClick={onChangeFolder}>Change folder</button>
-            <button type="button" className="be-close" onClick={onClose} title="Close (Esc)">✕</button>
+            <button type="button" className="be-close" onClick={requestClose} title="Close (Esc)">✕</button>
           </div>
         </header>
 
@@ -1169,7 +1257,7 @@ function EditorOverlay({ postId = null, onClose, onSaved }) {
           </div>
           <div className="be-actions">
             {postId && <button type="button" className="be-secondary be-danger-text" onClick={deletePost}>Delete</button>}
-            <button type="button" className="be-secondary" onClick={onClose}>Cancel</button>
+            <button type="button" className="be-secondary" onClick={requestClose}>Cancel</button>
             <button type="button" className="be-primary" onClick={save} disabled={saving}>{saving ? "Saving…" : "Save post"}</button>
           </div>
         </footer>

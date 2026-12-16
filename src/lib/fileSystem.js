@@ -180,21 +180,65 @@ async function fileExists(dirHandle, name) {
   }
 }
 
-export async function writeImageFile(dirHandle, file) {
+/**
+ * Save an image. With `folder`, it goes into its own sub-folder
+ * (public/blog photo/<folder>/<name>), which is created on demand.
+ */
+export async function writeImageFile(dirHandle, file, folder = "") {
   const ext = EXT_BY_MIME[file.type];
   if (!ext) throw new Error(`Unsupported image type: ${file.type || "unknown"}`);
+
+  const target = folder ? await dirHandle.getDirectoryHandle(folder, { create: true }) : dirHandle;
 
   const base = slug(file.name);
   let name = `${base}.${ext}`;
   let counter = 1;
-  while (await fileExists(dirHandle, name)) {
+  while (await fileExists(target, name)) {
     name = `${base}-${counter++}.${ext}`;
   }
 
-  const fileHandle = await dirHandle.getFileHandle(name, { create: true });
+  const fileHandle = await target.getFileHandle(name, { create: true });
   const writable = await fileHandle.createWritable();
   await writable.write(file);
   await writable.close();
 
-  return { name, url: `${IMAGE_URL_PREFIX}${name}` };
+  const path = folder ? `${folder}/${name}` : name;
+  return { name, folder, path, url: `${IMAGE_URL_PREFIX}${path}` };
+}
+
+/** "blog photo/my-post/a.png" -> "my-post/a.png" (null if it isn't one of our images). */
+export function imagePathFromUrl(url) {
+  let u = String(url || "").trim();
+  try { u = decodeURIComponent(u); } catch { /* keep as is */ }
+  u = u.replace(/^\.?\/+/, "");
+  if (!u.startsWith(IMAGE_URL_PREFIX)) return null;
+  const parts = u.slice(IMAGE_URL_PREFIX.length).split(/[?#]/)[0].split("/").filter(Boolean);
+  if (!parts.length || parts.some((p) => p === ".." || p === ".")) return null;
+  return parts.join("/");
+}
+
+/** Delete one image by its path inside the images folder. Missing files are ignored. */
+export async function deleteImagePath(rootDir, path) {
+  const parts = path.split("/");
+  const file = parts.pop();
+  try {
+    let dir = rootDir;
+    for (const part of parts) dir = await dir.getDirectoryHandle(part);
+    await dir.removeEntry(file);
+    return true;
+  } catch (err) {
+    if (err.name === "NotFoundError") return false;
+    throw err;
+  }
+}
+
+/** Remove a sub-folder. Non-recursive only succeeds when it's empty. */
+export async function removeFolder(rootDir, folder, { recursive = false } = {}) {
+  try {
+    await rootDir.removeEntry(folder, { recursive });
+    return true;
+  } catch (err) {
+    if (err.name === "NotFoundError" || err.name === "InvalidModificationError") return false;
+    throw err;
+  }
 }
