@@ -1,0 +1,181 @@
+/* src/CSS/blog-like.css */
+
+/* ---------- Card footer ---------- */
+.blog-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 1rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid color-mix(in srgb, var(--border) 75%, transparent);
+}
+
+.blog-card-footer .blog-date {
+  margin: 0;
+  font-size: 0.82rem;
+  letter-spacing: 0.02em;
+}
+
+/* ---------- Like button ---------- */
+.blog-like-btn {
+  --like: #f43f5e;
+
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  height: 34px;
+  min-width: 34px;
+  padding: 0 0.75rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+  transition: color 0.18s ease, background 0.18s ease, border-color 0.18s ease,
+    transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.blog-like-btn svg {
+  display: block;
+  flex: none;
+  transition: transform 0.18s ease;
+}
+
+.blog-like-btn:hover {
+  color: var(--like);
+  border-color: color-mix(in srgb, var(--like) 55%, transparent);
+  background: color-mix(in srgb, var(--like) 9%, transparent);
+  transform: translateY(-1px);
+}
+
+.blog-like-btn:hover svg { transform: scale(1.12); }
+.blog-like-btn:active { transform: scale(0.95); }
+
+.blog-like-btn:focus-visible {
+  outline: 2px solid var(--like);
+  outline-offset: 2px;
+}
+
+/* Liked state */
+.blog-like-btn.is-liked {
+  color: var(--like);
+  border-color: color-mix(in srgb, var(--like) 60%, transparent);
+  background: color-mix(in srgb, var(--like) 14%, transparent);
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--like) 22%, transparent);
+}
+
+.blog-like-count {
+  min-width: 0.7rem;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+}
+
+/* One-time burst when you like a post */
+.blog-like-btn.is-burst svg { animation: blogLikePop 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.4); }
+
+.blog-like-btn.is-burst::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: 2px solid var(--like);
+  opacity: 0;
+  pointer-events: none;
+  animation: blogLikeRing 0.55s ease-out;
+}
+
+@keyframes blogLikePop {
+  0%   { transform: scale(1); }
+  35%  { transform: scale(1.5) rotate(-8deg); }
+  70%  { transform: scale(0.92) rotate(4deg); }
+  100% { transform: scale(1) rotate(0); }
+}
+
+@keyframes blogLikeRing {
+  0%   { opacity: 0.7; transform: scale(0.9); }
+  100% { opacity: 0;   transform: scale(1.6); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .blog-like-btn,
+  .blog-like-btn svg { transition: none; }
+  .blog-like-btn.is-burst svg,
+  .blog-like-btn.is-burst::after { animation: none; }
+}
+
+/* ---------- Pagination ---------- */
+.blog-pagination-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 2rem 0 1rem;
+}
+
+.blog-pagination {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.blog-page-numbers { display: flex; align-items: center; gap: 0.35rem; }
+
+.blog-page-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  min-width: 38px;
+  height: 38px;
+  padding: 0 0.7rem;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+  transition: color 0.15s ease, background 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+}
+
+.blog-page-btn:hover:not(:disabled):not(.is-current) {
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  transform: translateY(-1px);
+}
+
+.blog-page-btn:active:not(:disabled) { transform: scale(0.96); }
+.blog-page-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.blog-page-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.blog-page-btn.is-current {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+  cursor: default;
+}
+
+.blog-page-gap { min-width: 1.2rem; text-align: center; color: var(--text-muted); }
+
+.blog-page-summary { margin: 0; font-size: 0.82rem; color: var(--text-muted); }
+
+@media (max-width: 520px) {
+  .blog-page-nav span { display: none; }
+  .blog-page-btn { min-width: 34px; height: 34px; padding: 0 0.55rem; }
+}

@@ -11,6 +11,7 @@ import ProjectList from "./components/ProjectList";
 import ContactSection from "./components/ContactSection";
 import BlogList from "./components/BlogList";
 import BlogPost from "./components/BlogPost";
+import BlogEditor from "./components/BlogEditor";
 import "./index.css";
 
 function ProjectsSection() {
@@ -49,6 +50,7 @@ export default function App() {
   const isBlogPost = hash.indexOf("#blog/") === 0;
   const isBlogList = hash === "#blog";
   const isBlog = isBlogPost || isBlogList;
+  const currentPostId = isBlogPost ? hash.replace("#blog/", "") : null;
 
   useEffect(() => {
     if (hash && hash !== "#blog" && hash !== "#blog/") {
@@ -110,13 +112,12 @@ export default function App() {
       <Navbar theme={theme} onToggleTheme={toggleTheme} />
 
       {isBlog ? (
-        <main className={`blog-main${isBlogPost ? " blog-main-post" : ""}`}>
-          {isBlogPost ? (
-            <BlogPost postId={hash.replace("#blog/", "")} />
-          ) : (
-            <BlogList />
-          )}
-        </main>
+        <>
+          <main className={`blog-main${isBlogPost ? " blog-main-post" : ""}`}>
+            {isBlogPost ? <BlogPost postId={currentPostId} /> : <BlogList />}
+          </main>
+          <BlogEditor postId={currentPostId} />
+        </>
       ) : (
         <>
           <main className="snap-main">
