@@ -41,8 +41,21 @@ function emptyTab(index = 0) {
 function emptyPost() {
   return {
     id: "", title: "", description: "", date: todayIso(), tocEnabled: true,
-    sections: [{ id: "overview", title: "Overview", content: "<p><br></p>" }], tabs: [],
+    sections: [], tabs: [],
   };
+}
+
+/**
+ * Older posts keep their first article in `sections`, which the published page doesn't show once a post
+ * has tabs. Everything is a tab now, so move those sections into a normal, renamable tab.
+ */
+function migrateMainToTab(post) {
+  const main = post.sections || [];
+  if (!main.length) return post;
+  const tabs = post.tabs || [];
+  const id = uniqueId("main-article", tabs.map((t) => t.id));
+  const tab = { id, title: "Main article", description: "", articleTitle: post.title || "Main article", sections: main };
+  return { ...post, sections: [], tabs: [tab, ...tabs] };
 }
 
 // Every image path ("folder/file.png") referenced anywhere inside a post.
@@ -131,6 +144,8 @@ const ICONS = {
   close: <><path d="M18 6 6 18" /><path d="m6 6 12 12" /></>,
   plus: <><path d="M12 5v14" /><path d="M5 12h14" /></>,
   chevron: <path d="m9 18 6-6-6-6" />,
+  check: <path d="M20 6 9 17l-5-5" />,
+  alert: <><circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" /></>,
   folder: <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />,
   folderOpen: <path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2" />,
   file: <><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z" /><path d="M14 2v4a2 2 0 0 0 2 2h4" /></>,
@@ -586,11 +601,11 @@ function ExplorerTree({ draft, setDraft, target, setTarget }) {
 
   const removeTab = (a) => {
     const tab = draft.tabs[a];
-    if (!window.confirm(`Delete "${tab.title}" and its ${tab.sections.length} section(s)?`)) return;
+    if (!window.confirm(`Delete the tab "${tab.title}" and its ${tab.sections.length} section(s)?`)) return;
     const order = draft.tabs.map((_, i) => i).filter((i) => i !== a);
     setDraft({ ...draft, tabs: draft.tabs.filter((_, i) => i !== a) });
     setCollapsed((c) => reorderKeys(c, order));
-    setTarget({ type: "folder", a: MAIN });
+    setTarget({ type: "meta" });
   };
 
   const removeSection = (a, s) => {
@@ -660,16 +675,17 @@ function ExplorerTree({ draft, setDraft, target, setTarget }) {
   };
 
   const folders = [
-    { a: MAIN, title: "Main article", sections: draft.sections },
     ...draft.tabs.map((t, i) => ({ a: i, title: t.title || `Tab ${i + 1}`, sections: t.sections })),
   ];
 
   return (
     <>
       <div className="be-tree-head">
-        <p className="be-sidebar-label">Articles</p>
-        <button type="button" className="be-icon-box" title="New article (tab)" aria-label="New article" onClick={addTab}><Icon name="plus" size={15} /></button>
+        <p className="be-sidebar-label">Tabs</p>
+        <button type="button" className="be-icon-box" title="Add tab" aria-label="Add tab" onClick={addTab}><Icon name="plus" size={15} /></button>
       </div>
+
+      {draft.tabs.length === 0 && <p className="be-tree-empty">No tabs yet. Click <strong>+</strong> to add your first one.</p>}
 
       <div className="be-tree" role="tree" onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setDrop(null); }}>
         {folders.map(({ a, title, sections }) => {
@@ -703,7 +719,7 @@ function ExplorerTree({ draft, setDraft, target, setTarget }) {
                   <span className="be-tree-actions">
                     <button type="button" title="Add section" onClick={(e) => { e.stopPropagation(); addSection(a); }}><Icon name="plus" size={14} /></button>
                     {a !== MAIN && <button type="button" title="Rename (double-click)" onClick={(e) => { e.stopPropagation(); setRenaming({ a }); }}><Icon name="pencil" size={13} /></button>}
-                    {a !== MAIN && <button type="button" title="Delete article" onClick={(e) => { e.stopPropagation(); removeTab(a); }}><Icon name="trash" size={13} /></button>}
+                    {a !== MAIN && <button type="button" title="Delete tab" onClick={(e) => { e.stopPropagation(); removeTab(a); }}><Icon name="trash" size={13} /></button>}
                   </span>
                 )}
               </div>
@@ -748,7 +764,6 @@ function ExplorerTree({ draft, setDraft, target, setTarget }) {
         })}
       </div>
 
-      <button type="button" className="be-add-section be-new-article" onClick={addTab}><Icon name="plus" size={16} /> New article</button>
     </>
   );
 }
@@ -878,6 +893,7 @@ function EditorOverlay({ postId = null, onClose, onSaved }) {
   const [target, setTarget] = useState({ type: "meta" });
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState(null);
+  const [notice, setNotice] = useState(null); // top-right popup, auto-hides after 5s
   const folderRef = useRef(null);       // this post's photo folder (public/blog photo/<folder>)
   const sessionUploads = useRef([]);    // images uploaded during this editing session
   const closingRef = useRef(false);
@@ -920,7 +936,7 @@ function EditorOverlay({ postId = null, onClose, onSaved }) {
     try {
       const posts = await readBlogsFile(bFile);
       const found = postId ? posts.find((post) => post.id === postId) : null;
-      setDraft(found ? clone(found) : emptyPost());
+      setDraft(found ? migrateMainToTab(clone(found)) : emptyPost());
       folderRef.current = found ? (folderOfPost(found) || slugify(found.id)) : null;
       sessionUploads.current = [];
       setTarget({ type: "meta" });
@@ -1002,6 +1018,12 @@ function EditorOverlay({ postId = null, onClose, onSaved }) {
 
   const suggestedId = useMemo(() => slugify(draft?.title || "", ""), [draft?.title]);
 
+  useEffect(() => {
+    if (!notice) return undefined;
+    const timer = setTimeout(() => setNotice(null), 5000);
+    return () => clearTimeout(timer);
+  }, [notice]);
+
   async function uploadImage(file) {
     if (!imagesHandle) throw new Error("Not connected to photo folder.");
     if (!folderRef.current) {
@@ -1054,7 +1076,11 @@ function EditorOverlay({ postId = null, onClose, onSaved }) {
 
   async function save() {
     if (!draft || !blogsHandle) return;
-    if (!draft.title.trim()) { setToast({ type: "error", text: "Add a title before saving." }); return; }
+    if (!draft.title.trim()) { setNotice({ id: Date.now(), type: "error", title: "Can't save yet", text: "Add a title first." }); return; }
+    if (!draft.tabs.length && !draft.sections.length) {
+      setNotice({ id: Date.now(), type: "error", title: "Can't save yet", text: "Add at least one tab with a section (use the + in the sidebar)." });
+      return;
+    }
     setSaving(true); setToast(null);
     try {
       const posts = await readBlogsFile(blogsHandle);
@@ -1076,10 +1102,10 @@ function EditorOverlay({ postId = null, onClose, onSaved }) {
       } catch (err) { console.warn("Photo cleanup failed:", err); }
 
       setDraft(normalized);
-      setToast({ type: "ok", text: index >= 0 ? `Updated "${normalized.title}"` : `Created "${normalized.title}"` });
+      setNotice({ id: Date.now(), type: "ok", title: index >= 0 ? "Post updated" : "Post saved", text: normalized.title });
       onSaved?.(normalized);
     } catch (err) {
-      setToast({ type: "error", text: err.message });
+      setNotice({ id: Date.now(), type: "error", title: "Couldn't save", text: err.message });
     } finally { setSaving(false); }
   }
 
@@ -1123,9 +1149,9 @@ function EditorOverlay({ postId = null, onClose, onSaved }) {
     );
   }
 
-  const articleName = (a) => (a === MAIN ? "Main article" : draft.tabs[a]?.title || `Tab ${a + 1}`);
+  const articleName = (a) => draft.tabs[a]?.title || `Tab ${a + 1}`;
   const activeSection = target.type === "section" ? articleSections(draft, target.a)[target.s] : null;
-  const selTab = target.type === "folder" && target.a !== MAIN ? draft.tabs[target.a] : null;
+  const selTab = target.type === "folder" ? draft.tabs[target.a] : null;
 
   const addSectionTo = (a) => {
     const res = appendSection(draft, a);
@@ -1146,10 +1172,7 @@ function EditorOverlay({ postId = null, onClose, onSaved }) {
     setTarget({ type: "folder", a: target.a });
   };
 
-  const tocGroups = [
-    { name: "Main article", sections: draft.sections },
-    ...draft.tabs.map((t) => ({ name: t.title, sections: t.sections })),
-  ].filter((g) => g.sections.length > 0);
+  const tocGroups = draft.tabs.map((t) => ({ name: t.title, sections: t.sections })).filter((g) => g.sections.length > 0);
 
   return (
     <div className="be-overlay" role="dialog" aria-modal="true" aria-label="Blog editor">
@@ -1215,21 +1238,16 @@ function EditorOverlay({ postId = null, onClose, onSaved }) {
                 {selTab ? (
                   <>
                     <div className="be-row">
-                      <label className="be-field"><span>Article (tab) title</span><input className="be-input" value={selTab.title} onChange={(e) => setDraft((d) => patchTab(d, target.a, { title: e.target.value }))} /></label>
+                      <label className="be-field"><span>Tab title</span><input className="be-input" value={selTab.title} onChange={(e) => setDraft((d) => patchTab(d, target.a, { title: e.target.value }))} /></label>
                       <label className="be-field"><span>Tab id</span><input className="be-input" value={selTab.id} onChange={(e) => setDraft((d) => patchTab(d, target.a, { id: e.target.value }))} /></label>
                     </div>
                     <label className="be-field"><span>Tab description</span><input className="be-input" value={selTab.description} onChange={(e) => setDraft((d) => patchTab(d, target.a, { description: e.target.value }))} /></label>
                     <label className="be-field"><span>Article heading</span><input className="be-input" value={selTab.articleTitle} onChange={(e) => setDraft((d) => patchTab(d, target.a, { articleTitle: e.target.value }))} /></label>
                   </>
-                ) : (
-                  <div>
-                    <h3 style={{ margin: "0 0 0.25rem" }}>Main article</h3>
-                    <p className="be-hint" style={{ margin: 0 }}>The first article readers see. Its sections are listed in the sidebar.</p>
-                  </div>
-                )}
+                ) : null}
                 <div className="be-empty">
                   <p>{articleSections(draft, target.a).length === 0 ? "No sections yet." : `${articleSections(draft, target.a).length} section(s) — pick one in the sidebar to write it.`}</p>
-                  <p className="be-hint" style={{ margin: 0 }}>Drag sections in the sidebar to reorder them, or onto another article to move them.</p>
+                  <p className="be-hint" style={{ margin: 0 }}>Drag sections in the sidebar to reorder them, or onto another tab to move them.</p>
                   <button type="button" className="be-secondary" onClick={() => addSectionTo(target.a)}>+ Add section</button>
                 </div>
               </div>
@@ -1262,6 +1280,18 @@ function EditorOverlay({ postId = null, onClose, onSaved }) {
           </div>
         </footer>
       </div>
+
+      {notice && (
+        <div key={notice.id} className={`be-toast is-${notice.type}`} role="status" aria-live="polite">
+          <span className="be-toast-icon"><Icon name={notice.type === "ok" ? "check" : "alert"} size={16} /></span>
+          <div className="be-toast-text">
+            <strong>{notice.title}</strong>
+            <span>{notice.text}</span>
+          </div>
+          <button type="button" className="be-toast-close" aria-label="Dismiss" onClick={() => setNotice(null)}><Icon name="close" size={14} /></button>
+          <span className="be-toast-bar" />
+        </div>
+      )}
     </div>
   );
 }
