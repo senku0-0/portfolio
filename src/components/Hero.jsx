@@ -1,7 +1,23 @@
-import { Fragment } from "react";
+import { Fragment, useState } from "react";
 import { GitHubIcon, LinkedInIcon, MailIcon } from "./Icons";
+import profile from "../data/profile.json";
+import { supportsFileSystemAccess } from "../lib/fileSystem";
+import ProfilePhotoEditor from "./ProfilePhotoEditor";
+
+function CameraIcon() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M14.5 4h-5L8 6H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-3z" />
+      <circle cx="12" cy="13" r="3.5" />
+    </svg>
+  );
+}
 
 export default function Hero() {
+  const [image, setImage] = useState(profile.heroImage || "");
+  const [editing, setEditing] = useState(false);
+  // The photo editor writes to your project folder, so it only appears while developing locally.
+  const canEdit = import.meta.env.DEV && supportsFileSystemAccess();
   const tagline = "I build scalable backend systems and automation workflows using Django, Python, and React. Currently working full time on client implementation projects, with hands on experience across authentication, real time systems, and API integrations.";
 
   return (
@@ -29,12 +45,26 @@ export default function Hero() {
           </div>
         </div>
 
-        <div className="hero-visual" aria-label="Profile image placeholder">
-          <div className="hero-photo-placeholder">
-            <img src="1752945100839.jpg" alt="Ashad Shaikh" />
+        <div className="hero-visual" aria-label="Profile photo">
+          <div className="hero-photo-wrap">
+            <div className="hero-photo-placeholder">
+              {image ? <img src={image} alt="Ashad Shaikh" /> : <span className="hero-photo-initials" aria-hidden="true">AS</span>}
+            </div>
+            {canEdit && (
+              <button
+                type="button"
+                className="hero-photo-edit"
+                onClick={() => setEditing(true)}
+                aria-label={image ? "Change profile photo" : "Add profile photo"}
+                title={image ? "Change photo" : "Add photo"}
+              >
+                <CameraIcon />
+              </button>
+            )}
           </div>
         </div>
       </div>
+      {editing && <ProfilePhotoEditor current={image} onClose={() => setEditing(false)} onChanged={setImage} />}
     </section>
   );
 }

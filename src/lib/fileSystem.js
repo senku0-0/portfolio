@@ -6,6 +6,7 @@ const STORE = "handles";
 const KEY_BLOGS = "blogs-file";
 const KEY_IMAGES = "images-dir";
 const KEY_ROOT_NAME = "root-name";
+const KEY_ROOT = "project-root";
 
 export const IMAGE_URL_PREFIX = "blog photo/";
 
@@ -67,6 +68,7 @@ export async function clearSavedHandles() {
   await idbDelete(KEY_BLOGS);
   await idbDelete(KEY_IMAGES);
   await idbDelete(KEY_ROOT_NAME);
+  await idbDelete(KEY_ROOT);
 }
 
 export async function pickBlogsFile() {
@@ -134,6 +136,7 @@ export async function pickProjectRoot() {
     await idbPut(KEY_BLOGS, blogsHandle);
     await idbPut(KEY_IMAGES, imagesHandle);
     await idbPut(KEY_ROOT_NAME, root.name);
+    await idbPut(KEY_ROOT, root);
   } catch (e) { console.warn(e); }
 
   return { blogsHandle, imagesHandle, rootName: root.name };
@@ -241,4 +244,91 @@ export async function removeFolder(rootDir, folder, { recursive = false } = {}) 
     if (err.name === "NotFoundError" || err.name === "InvalidModificationError") return false;
     throw err;
   }
+}
+
+/* ---------- Whole-project helpers (profile photo etc.) ---------- */
+
+export async function hasProjectRoot() {
+  try { return Boolean(await idbGet(KEY_ROOT)); } catch { return false; }
+}
+
+export async function forgetProjectRoot() {
+  try { await idbDelete(KEY_ROOT); } catch { /* ignore */ }
+}
+
+/**
+ * The project root folder (contains src and public). The folder picker only opens the very first
+ * time; afterwards the remembered folder is reused and the browser just asks to allow access.
+ */
+export async function ensureProjectRoot() {
+  let root = null;
+  try { root = await idbGet(KEY_ROOT); } catch { root = null; }
+
+  if (root) {
+    let perm = "prompt";
+    try {
+      perm = await root.queryPermission({ mode: "readwrite" });
+      if (perm !== "granted") perm = await root.requestPermission({ mode: "readwrite" });
+    } catch {
+      throw new Error("Couldn't get access to your project folder. Click Save photo again and choose Allow.");
+    }
+    if (perm === "granted") return root;
+    throw new Error("Access to your project folder was declined. Click Save photo again and choose Allow.");
+  }
+
+  if (!window.showDirectoryPicker) {
+    throw new Error("This browser can't write to your project folder. Use Chrome, Edge or Brave.");
+  }
+  root = await window.showDirectoryPicker({ mode: "readwrite", id: "portfolio-root" });
+  try {
+    await root.getDirectoryHandle("src");
+    await root.getDirectoryHandle("public");
+  } catch {
+    throw new Error(`"${root.name}" doesn't look like the project root. Pick the folder that contains "src" and "public".`);
+  }
+  try { await idbPut(KEY_ROOT, root); } catch (e) { console.warn(e); }
+  return root;
+}
+
+async function dirAt(root, parts, create = false) {
+  let dir = root;
+  for (const part of parts) dir = await dir.getDirectoryHandle(part, { create });
+  return dir;
+}
+
+export async function writeProjectFile(root, dirParts, name, data) {
+  const dir = await dirAt(root, dirParts, true);
+  const handle = await dir.getFileHandle(name, { create: true });
+  const writable = await handle.createWritable();
+  await writable.write(data);
+  await writable.close();
+}
+
+export async function deleteProjectFile(root, pathParts) {
+  const parts = [...pathParts];
+  const name = parts.pop();
+  try {
+    const dir = await dirAt(root, parts);
+    await dir.removeEntry(name);
+  } catch (err) {
+    if (err.name !== "NotFoundError") throw err;
+  }
+}
+
+/** Merge `patch` into a JSON object file (created if missing). */
+export async function updateJsonFile(root, pathParts, patch) {
+  const parts = [...pathParts];
+  const name = parts.pop();
+  const dir = await dirAt(root, parts, true);
+  let current = {};
+  try {
+    const file = await (await dir.getFileHandle(name)).getFile();
+    const text = await file.text();
+    if (text.trim()) current = JSON.parse(text);
+  } catch (err) {
+    if (err.name !== "NotFoundError") throw err;
+  }
+  const next = { ...current, ...patch };
+  await writeProjectFile(root, parts, name, `${JSON.stringify(next, null, 2)}\n`);
+  return next;
 }

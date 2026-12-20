@@ -1,0 +1,214 @@
+/* src/CSS/photo-editor.css - hero photo frame + the edit-photo dialog */
+
+/* ---------- Hero photo ---------- */
+.hero-photo-wrap {
+  position: relative;
+  width: 260px;
+  height: 260px;
+}
+
+.hero-photo-initials {
+  font-size: 3.2rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--accent);
+}
+
+.hero-photo-edit {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  z-index: 2;
+  width: 42px;
+  height: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  color: var(--text);
+  cursor: pointer;
+  box-shadow: var(--shadow);
+  transition: color 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+}
+
+.hero-photo-edit:hover { color: var(--accent); border-color: var(--accent); transform: scale(1.07); }
+.hero-photo-edit:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ---------- Dialog ---------- */
+.pe-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 3000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: rgba(8, 10, 14, 0.65);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  animation: peFade 0.18s ease;
+  overscroll-behavior: contain;
+}
+
+.pe-card {
+  width: min(440px, 100%);
+  max-height: 100%;
+  overflow-y: auto;
+  padding: 1.25rem;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  color: var(--text);
+  box-shadow: var(--shadow-lg);
+  animation: pePop 0.2s ease;
+}
+
+.pe-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
+.pe-eyebrow { margin: 0 0 0.2rem; font-size: 0.7rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); }
+.pe-head h2 { margin: 0; font-size: 1.35rem; }
+
+.pe-x {
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 1.4rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.pe-x:hover:not(:disabled) { background: var(--chip-bg); color: var(--text); }
+
+.pe-stage { display: flex; justify-content: center; margin: 1.25rem 0 1rem; }
+
+.pe-frame {
+  position: relative;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--chip-bg);
+  border: 1px solid var(--border);
+  touch-action: none;
+  user-select: none;
+  flex: none;
+}
+
+.pe-frame.has-image { cursor: grab; }
+.pe-frame.has-image:active { cursor: grabbing; }
+
+.pe-frame img {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  max-width: none;
+  pointer-events: none;
+}
+
+.pe-empty {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+.pe-empty:hover { color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
+
+.pe-frame-wrap { position: relative; flex: none; }
+
+.pe-camera {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  width: 38px;
+  height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  color: var(--text);
+  cursor: pointer;
+  box-shadow: var(--shadow);
+  transition: color 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+}
+.pe-camera:hover:not(:disabled) { color: var(--accent); border-color: var(--accent); transform: scale(1.07); }
+.pe-camera:disabled { opacity: 0.5; cursor: not-allowed; }
+.pe-camera:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.pe-note {
+  margin: 0.9rem 0 0;
+  padding: 0.65rem 0.8rem;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  font-size: 0.8rem;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+.pe-note code { font-size: 0.78rem; padding: 0.05rem 0.3rem; border-radius: 4px; background: var(--chip-bg); }
+
+.pe-hint { margin: 0.5rem 0 0; font-size: 0.78rem; color: var(--text-muted); text-align: center; }
+.pe-error { margin: 0.75rem 0 0; font-size: 0.85rem; color: #e5484d; text-align: center; }
+
+.pe-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+}
+
+.pe-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-left: auto; }
+
+.pe-btn,
+.pe-remove {
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pe-btn {
+  padding: 0.55rem 1rem;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--chip-bg);
+  color: var(--text);
+  transition: background 0.15s ease, opacity 0.15s ease;
+}
+.pe-btn:hover:not(:disabled) { background: var(--border); }
+
+.pe-primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.pe-primary:hover:not(:disabled) { background: var(--accent); opacity: 0.9; }
+
+.pe-btn:disabled, .pe-remove:disabled, .pe-x:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.pe-remove { padding: 0.55rem 0.25rem; border: none; background: transparent; color: #e5484d; }
+.pe-remove:hover:not(:disabled) { text-decoration: underline; }
+
+.pe-btn:focus-visible, .pe-remove:focus-visible, .pe-x:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+@keyframes peFade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes pePop { from { opacity: 0; transform: scale(0.97) translateY(8px); } to { opacity: 1; transform: none; } }
+
+@media (max-width: 420px) {
+  .pe-actions { width: 100%; }
+  .pe-actions .pe-btn { flex: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pe-overlay, .pe-card { animation: none; }
+}
