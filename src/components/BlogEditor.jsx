@@ -144,6 +144,7 @@ const ICONS = {
   close: <><path d="M18 6 6 18" /><path d="m6 6 12 12" /></>,
   plus: <><path d="M12 5v14" /><path d="M5 12h14" /></>,
   chevron: <path d="m9 18 6-6-6-6" />,
+  sidebar: <><rect x="3" y="3" width="18" height="18" rx="2" /><path d="M9 3v18" /></>,
   check: <path d="M20 6 9 17l-5-5" />,
   alert: <><circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" /></>,
   folder: <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />,
@@ -894,6 +895,15 @@ function EditorOverlay({ postId = null, onClose, onSaved }) {
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState(null);
   const [notice, setNotice] = useState(null); // top-right popup, auto-hides after 5s
+  const [sidebarOpen, setSidebarOpen] = useState(() => {
+    try { const saved = localStorage.getItem("be-sidebar-open"); if (saved !== null) return saved === "1"; } catch { /* ignore */ }
+    return typeof window === "undefined" || window.innerWidth > 860;
+  });
+  const toggleSidebar = () => setSidebarOpen((open) => {
+    const next = !open;
+    try { localStorage.setItem("be-sidebar-open", next ? "1" : "0"); } catch { /* ignore */ }
+    return next;
+  });
   const folderRef = useRef(null);       // this post's photo folder (public/blog photo/<folder>)
   const sessionUploads = useRef([]);    // images uploaded during this editing session
   const closingRef = useRef(false);
@@ -1011,6 +1021,7 @@ function EditorOverlay({ postId = null, onClose, onSaved }) {
     const onKeyDown = (e) => {
       if (e.key === "Escape" && !e.target?.classList?.contains("be-tree-input")) requestClose();
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") { e.preventDefault(); save(); }
+      if ((e.metaKey || e.ctrlKey) && e.key === "\\") { e.preventDefault(); toggleSidebar(); }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
@@ -1178,9 +1189,22 @@ function EditorOverlay({ postId = null, onClose, onSaved }) {
     <div className="be-overlay" role="dialog" aria-modal="true" aria-label="Blog editor">
       <div className="be-panel">
         <header className="be-header">
-          <div>
-            <h2>{postId ? "Edit post" : "New post"}</h2>
-            <p className="be-subtle">Writing to <code>blogs.json</code> · images to <code>blog photo/{folderRef.current || "<post>"}/</code></p>
+          <div className="be-header-left">
+            <button
+              type="button"
+              className={`be-icon-btn${sidebarOpen ? " is-on" : ""}`}
+              onClick={toggleSidebar}
+              aria-expanded={sidebarOpen}
+              aria-controls="be-sidebar"
+              aria-label={sidebarOpen ? "Hide sidebar" : "Show sidebar"}
+              title={`${sidebarOpen ? "Hide" : "Show"} sidebar (Ctrl+\\)`}
+            >
+              <Icon name="sidebar" size={18} />
+            </button>
+            <div>
+              <h2>{postId ? "Edit post" : "New post"}</h2>
+              <p className="be-subtle">Writing to <code>blogs.json</code> · images to <code>blog photo/{folderRef.current || "<post>"}/</code></p>
+            </div>
           </div>
           <div className="be-header-actions">
             <button type="button" className="be-link" onClick={onChangeFolder}>Change folder</button>
@@ -1188,8 +1212,8 @@ function EditorOverlay({ postId = null, onClose, onSaved }) {
           </div>
         </header>
 
-        <div className="be-body">
-          <aside className="be-sidebar">
+        <div className={`be-body${sidebarOpen ? "" : " is-collapsed"}`}>
+          <aside className="be-sidebar" id="be-sidebar" aria-hidden={!sidebarOpen}>
             <button type="button" className={`be-nav${target.type === "meta" ? " is-active" : ""}`} onClick={() => setTarget({ type: "meta" })}>
               <span className="be-nav-label"><Icon name="file" size={15} /> Post details</span>
             </button>

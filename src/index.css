@@ -900,7 +900,10 @@ h1, h2, h3 { letter-spacing: -0.02em; line-height: 1.2; }
 
 .blog-post-page {
   height: 100%;
-  padding-top: 2rem;
+  /* use the full screen width on every device (the list page keeps its 1200px cap) */
+  max-width: none;
+  width: 100%;
+  padding: 2rem clamp(0.75rem, 2.5vw, 2.5rem) 1.5rem;
   display: flex;
   flex-direction: column;
 }
@@ -908,12 +911,12 @@ h1, h2, h3 { letter-spacing: -0.02em; line-height: 1.2; }
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: 220px minmax(0, 1fr) 220px;
-  gap: 1.5rem;
+  grid-template-columns: clamp(190px, 16vw, 300px) minmax(0, 1fr) clamp(190px, 16vw, 300px);
+  gap: clamp(1rem, 1.6vw, 1.75rem);
   align-items: start;
 }
 .blog-layout-no-tabs {
-  grid-template-columns: minmax(0, 1fr) 220px;
+  grid-template-columns: minmax(0, 1fr) clamp(190px, 16vw, 300px);
 }
 .blog-side {
   position: sticky;
@@ -1012,7 +1015,7 @@ h1, h2, h3 { letter-spacing: -0.02em; line-height: 1.2; }
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--bg-elevated);
-  padding: 1.75rem;
+  padding: clamp(1rem, 2.2vw, 2rem);
   box-shadow: var(--shadow);
 }
 .blog-post::-webkit-scrollbar { display: none; }
@@ -1275,7 +1278,10 @@ h1, h2, h3 { letter-spacing: -0.02em; line-height: 1.2; }
 }
 .blog-post pre,
 .blog-tab-content pre {
+  max-width: 100%;
   overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--text-muted) 45%, transparent) transparent;
   margin: 1rem 0;
   padding: 1rem;
   border: 1px solid var(--border);
